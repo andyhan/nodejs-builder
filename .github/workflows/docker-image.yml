@@ -1,12 +1,10 @@
 name: Publish Docker image
 
 on:
-  push:
-    branches:
-    - main
-    - release/*    
-    tags:
-      - 'v*'
+  release:
+    types:
+      - published
+      
 env:
   NODE_IMAGE: node:lts-alpine
   
@@ -47,6 +45,27 @@ jobs:
         TAG_VERSION=${GITHUB_REF_NAME#v}
         echo version-without-v: $TAG_VERSION
         echo "version-without-v=$TAG_VERSION" >> $GITHUB_OUTPUT
+
+    - name: Check if current release is marked Latest
+      id: check_latest
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        CURRENT_TAG: ${{ github.event.release.tag_name }}
+      run: |
+        if [ -z "$CURRENT_TAG" ]; then
+          echo "is_latest=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        LATEST_TAG=$(gh api "repos/${{ github.repository }}/releases/latest" --jq '.tag_name' 2>/dev/null || echo "")
+        echo "current=${CURRENT_TAG}"
+        echo "latest=${LATEST_TAG}"
+
+        if [ -n "$LATEST_TAG" ] && [ "$CURRENT_TAG" = "$LATEST_TAG" ]; then
+          echo "is_latest=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "is_latest=false" >> "$GITHUB_OUTPUT"
+        fi
         
     - name: Login to Docker Hub
       if: github.event_name != 'pull_request'
@@ -64,6 +83,7 @@ jobs:
         password: ${{ secrets.GITHUB_TOKEN }}
         
     - name: Login to My Gitea Container registry
+      if: github.event_name != 'pull_request'
       uses: docker/login-action@v4
       with:
         registry: ${{ secrets.GITEA_SERVER }}
@@ -80,14 +100,14 @@ jobs:
           ghcr.io/${{ github.repository }}
           ${{ secrets.GITEA_SERVER }}/${{ secrets.GITEA_REPOSITORY }}
         flavor: |
-          latest=auto
+          latest=false
         # generate Docker tags based on the following events/attributes
         tags: |
           type=schedule
           type=semver,pattern={{version}}
           type=semver,pattern={{major}}.{{minor}}
-          type=semver,pattern={{major}}          
-          type=raw,value=latest
+          type=semver,pattern={{major}}
+          type=raw,value=latest,enable=${{ steps.check_latest.outputs.is_latest == 'true' }}
           
     - name: Build and Push Versioned Docker Image
       id: build-and-push

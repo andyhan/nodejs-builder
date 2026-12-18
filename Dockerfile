@@ -19,7 +19,7 @@ RUN apk update && apk upgrade \
 # Install pnpm via corepack
 RUN npm install --global corepack@latest \
     && corepack enable \
-    && corepack prepare pnpm@latest-11 --activate \
+    && corepack prepare pnpm@latest-12 --activate \
     && pnpm config set --location=global registry "https://registry.npmmirror.com/"
 
 CMD ["pnpm"]
