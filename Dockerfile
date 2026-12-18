@@ -16,10 +16,9 @@ RUN apk update && apk upgrade \
         automake \
     && rm -rf /var/cache/apk/*
 
-# Install pnpm via corepack
-RUN npm install --global corepack@latest \
-    && corepack enable \
-    && corepack prepare pnpm@latest-12 --activate \
-    && pnpm config set --location=global registry "https://registry.npmmirror.com/"
+# Copy standalone pnpm 12 (musl build for Alpine, includes node-gyp)
+COPY --from=ghcr.io/pnpm/pnpm:12-alpine /opt/pnpm /opt/pnpm
+RUN for bin in pnpm pn pnpx pnx; do ln -s "/opt/pnpm/$bin" "/usr/local/bin/$bin"; done \
+    && pnpm config set --location=global registry "https://npmmirror.com"
 
 CMD ["pnpm"]
